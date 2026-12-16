@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Penyusun Penanda AR (targets.mind)</title>
+<link rel="icon" href="data:,">
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:640px;margin:0 auto;padding:24px 18px;color:#1d2733;background:#f3f5f8}
+  h1{font-size:21px;margin:0 0 6px}
+  p,li{font-size:14.5px;line-height:1.55;color:#3d4955}
+  .card{background:#fff;border:1px solid #d5dbe2;border-radius:14px;padding:16px;margin-top:14px}
+  button{font:inherit;font-weight:650;border:0;border-radius:11px;padding:11px 16px;background:#0b6bcb;color:#fff;cursor:pointer}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  #thumbs{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+  #thumbs figure{margin:0;text-align:center;font-size:12px;color:#5b6876}
+  #thumbs img{width:96px;height:96px;object-fit:contain;border:1px solid #d5dbe2;border-radius:8px;background:#fff}
+  progress{width:100%;height:14px;margin-top:12px}
+  #msg{font-size:14px;margin-top:8px;font-weight:600}
+</style>
+<script type="importmap">
+{ "imports": { "mindar-image": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js" } }
+</script>
+</head>
+<body>
+<h1>Penyusun Penanda AR</h1>
+<p>Alat ini menukar gambar kod QR (atau gambar lain) kepada fail <b>targets.mind</b> yang digunakan oleh aplikasi AR. Dengan fail ini, aplikasi dibuka lebih cepat kerana pelajar tidak perlu menunggu penanda disusun pada telefon.</p>
+<div class="card">
+  <ol>
+    <li>Pilih gambar kod QR yang <b>sama seperti yang dicetak</b> pada lembaran kerja (PNG/JPG, sebaiknya 400 px ke atas).</li>
+    <li>Jika ada beberapa soalan, pilih beberapa gambar mengikut turutan soalan.</li>
+    <li>Tekan <b>Susun</b>, kemudian muat turun <b>targets.mind</b> dan letakkan dalam folder yang sama dengan index.html.</li>
+  </ol>
+  <input type="file" id="files" accept="image/*" multiple>
+  <div id="thumbs"></div>
+  <button id="go" disabled>Susun</button>
+  <progress id="prog" max="100" value="0" hidden></progress>
+  <div id="msg"></div>
+</div>
+<h1 style="margin-top:28px">Tukar kod guru</h1>
+<div class="card">
+  <p style="margin-top:0">Taip kod guru baharu. Salin nilai yang terhasil dan gantikan <b>KOD_GURU_SHA256</b> dalam index.html.</p>
+  <input id="kod" type="text" placeholder="Kod guru baharu" style="font:inherit;font-size:16px;padding:10px 12px;border:1px solid #d5dbe2;border-radius:10px;width:100%">
+  <code id="hash" style="display:block;margin-top:10px;word-break:break-all;font-size:13px;background:#f3f5f8;padding:10px;border-radius:8px;min-height:20px"></code>
+</div>
+<script>
+document.getElementById('kod').oninput = async e => {
+  const v = e.target.value.trim(), out = document.getElementById('hash');
+  if (!v) { out.textContent = ''; return; }
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v));
+  out.textContent = [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+};
+</script>
+<script type="module">
+import { Compiler } from 'mindar-image';
+const files = document.getElementById('files'), thumbs = document.getElementById('thumbs'),
+      go = document.getElementById('go'), prog = document.getElementById('prog'), msg = document.getElementById('msg');
+let images = [];
+files.onchange = async () => {
+  thumbs.innerHTML = ''; images = [];
+  for (const [i, f] of [...files.files].entries()) {
+    const url = URL.createObjectURL(f);
+    const img = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = url; });
+    images.push(img);
+    thumbs.insertAdjacentHTML('beforeend', `<figure><img src="${url}"><figcaption>Penanda ${i}</figcaption></figure>`);
+  }
+  go.disabled = !images.length; msg.textContent = '';
+};
+go.onclick = async () => {
+  go.disabled = true; prog.hidden = false; msg.textContent = 'Sedang menyusun… (boleh mengambil masa 10–60 saat)';
+  const compiler = new Compiler();
+  await compiler.compileImageTargets(images, p => prog.value = p);
+  const buf = await compiler.exportData();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buf])); a.download = 'targets.mind'; a.click();
+  msg.textContent = 'Siap! Fail targets.mind telah dimuat turun.'; go.disabled = false;
+};
+window.__compile = async (srcs) => {  // untuk automasi
+  const imgs = await Promise.all(srcs.map(s => new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = s; })));
+  const c = new Compiler(); await c.compileImageTargets(imgs, () => {});
+  const buf = await c.exportData();
+  const u = new Uint8Array(buf); let bin = '';
+  for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192));
+  return btoa(bin);
+};
+</script>
+</body>
+</html>
